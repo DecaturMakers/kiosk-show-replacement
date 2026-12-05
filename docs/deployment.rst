@@ -147,7 +147,30 @@ Variable                  Default
 ``KIOSK_ADMIN_USERNAME``  admin
 ``KIOSK_ADMIN_EMAIL``     (none)
 ``GUNICORN_WORKERS``      2
+``TRUSTED_PROXY_COUNT``   0 (see `Reverse Proxy`_)
 ========================= ==========================================
+
+Reverse Proxy
+~~~~~~~~~~~~~
+
+By default the application uses the TCP peer address of each request as the
+client IP. This is what the display details page shows as a display's IP
+address, and what appears as ``remote_addr`` in request logs and as
+``ip_address`` in login audit entries. With kiosks connecting directly to
+the published port, that is the kiosk's real LAN address.
+
+If you put a reverse proxy (nginx, Caddy, Traefik) in front of the
+application, every request will appear to come from the proxy. Set
+``TRUSTED_PROXY_COUNT`` to the number of proxies in the chain (usually
+``1``) to trust their ``X-Forwarded-For``, ``X-Forwarded-Proto`` and
+``X-Forwarded-Host`` headers. The client IP is then taken from the
+``X-Forwarded-For`` entry added by the outermost trusted proxy (the
+right-most entry when there is one proxy), and this applies everywhere the
+client IP is used: display IP addresses, logs and audit entries.
+
+Leave it at ``0`` when there is no proxy. Trusting these headers without a
+proxy that overwrites them lets any client claim an arbitrary IP address.
+The application refuses to start if the value is not a non-negative integer.
 
 Database Configuration
 ~~~~~~~~~~~~~~~~~~~~~~

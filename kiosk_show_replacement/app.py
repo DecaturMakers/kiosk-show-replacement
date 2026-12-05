@@ -15,6 +15,7 @@ from flask_cors import CORS
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
 from markupsafe import Markup
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 # Initialize extensions
 db = SQLAlchemy()
@@ -40,6 +41,41 @@ def sanitize_database_uri(uri: str) -> str:
     return sanitized
 
 
+def apply_proxy_fix(app: Flask) -> None:
+    """
+    Trust X-Forwarded-* headers from a configured number of reverse proxies.
+
+    Reads ``TRUSTED_PROXY_COUNT`` from the app config. When it is 0 (the
+    default) nothing changes and ``request.remote_addr`` is the TCP peer.
+    When it is greater than 0, ``app.wsgi_app`` is wrapped in Werkzeug's
+    ProxyFix so that ``remote_addr``, scheme and host come from the
+    X-Forwarded-For/-Proto/-Host headers set by that many proxies.
+
+    Args:
+        app: The Flask application to configure
+
+    Raises:
+        ValueError: If TRUSTED_PROXY_COUNT is not a non-negative integer
+    """
+    raw = app.config.get("TRUSTED_PROXY_COUNT", 0)
+    try:
+        count = int(raw)
+    except TypeError, ValueError:
+        raise ValueError(
+            f"TRUSTED_PROXY_COUNT must be a non-negative integer, got {raw!r}"
+        ) from None
+    if count < 0:
+        raise ValueError(
+            f"TRUSTED_PROXY_COUNT must be a non-negative integer, got {raw!r}"
+        )
+    app.config["TRUSTED_PROXY_COUNT"] = count
+    if count > 0:
+        app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+            app.wsgi_app, x_for=count, x_proto=count, x_host=count
+        )
+        app.logger.info(f"Trusting X-Forwarded-* headers from {count} proxies")
+
+
 def create_app(config_name: Optional[str] = None) -> Flask:
     """
     Create and configure the Flask application.
@@ -61,6 +97,9 @@ def create_app(config_name: Optional[str] = None) -> Flask:
 
     app.config.from_object(config.get(config_name, config["default"]))
     app.config["ENV"] = config_name  # Store environment name for route handlers
+
+    # Optionally trust X-Forwarded-* headers from reverse proxies
+    apply_proxy_fix(app)
 
     # Validate database configuration
     from .config import validate_database_config

@@ -34,6 +34,7 @@ export interface Display {
   current_slideshow_id?: number | null;
   assigned_slideshow?: Slideshow;
   last_seen_at?: string;
+  ip_address?: string | null;
   created_at: string;
   updated_at: string;
   is_online: boolean;

@@ -23,7 +23,7 @@ testing, documentation, and deployment automation.
 # Import main application factory and database for convenience
 from .app import create_app, db
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __author__ = "Jason Antman / Decatur Makers"
 __email__ = "jason@jasonantman.com"
 __license__ = "MIT"

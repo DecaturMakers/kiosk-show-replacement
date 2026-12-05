@@ -564,6 +564,10 @@ const DisplayDetail: React.FC = () => {
                     <span className="me-2">Last Seen:</span>
                     <span className="text-muted">{formatLastSeen(display.last_seen_at)}</span>
                   </div>
+                  <div className="d-flex align-items-center mb-2">
+                    <span className="me-2">IP Address:</span>
+                    <span className="text-muted" data-testid="display-ip-address">{display.ip_address || 'Unknown'}</span>
+                  </div>
                   <div className="d-flex align-items-center">
                     <span className="me-2">Heartbeat:</span>
                     <span className="text-muted">{display.heartbeat_interval}s</span>

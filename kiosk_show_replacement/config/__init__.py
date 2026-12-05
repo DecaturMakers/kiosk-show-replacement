@@ -147,6 +147,11 @@ class Config:
     # CORS settings
     CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*").split(",")
 
+    # Number of trusted reverse proxies in front of the app. 0 (the default)
+    # ignores X-Forwarded-* headers entirely; trusting them without a proxy
+    # would let any client spoof its IP address. Validated in create_app().
+    TRUSTED_PROXY_COUNT = os.environ.get("TRUSTED_PROXY_COUNT", "0")
+
 
 class DevelopmentConfig(Config):
     """Development configuration."""

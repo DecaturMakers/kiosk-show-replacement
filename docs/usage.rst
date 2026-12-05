@@ -22,6 +22,11 @@ The admin interface is a modern React application accessible at ``/admin`` (e.g.
 * Bulk operations for display management
 * Drag-and-drop slideshow assignment
 * Real-time status monitoring
+* Display details, including each display's last-seen time and the IP
+  address it last checked in from (shown as "Unknown" until the display
+  first connects). Opening a display's page while logged in (for example
+  with "View Display") is a preview, not a check-in: it does not change the
+  display's IP address, last-seen time or online status.
 
 **Default Login:**
 * Username: ``admin``
