@@ -82,7 +82,6 @@ class TestDisplayRegistration:
         assert display.last_seen_at > original_last_seen
 
 
-
 class TestDisplayIpAddress:
     """Test recording of the display's client IP address on check-in."""
 
@@ -175,6 +174,7 @@ class TestDisplayIpAddress:
             assert display.to_dict()["ip_address"] is None
             assert display.to_status_dict()["ip_address"] is None
 
+
 class TestTrustedProxyCount:
     """Test TRUSTED_PROXY_COUNT handling of X-Forwarded-For."""
 
@@ -227,6 +227,7 @@ class TestTrustedProxyCount:
         apply_proxy_fix(bare_app)
         assert not isinstance(bare_app.wsgi_app, ProxyFix)
         assert bare_app.config["TRUSTED_PROXY_COUNT"] == 0
+
 
 class TestSlideshowAssignment:
     """Test slideshow assignment logic."""
