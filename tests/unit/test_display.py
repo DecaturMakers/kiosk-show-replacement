@@ -132,11 +132,13 @@ class TestDisplayIpAddress:
         assert display.ip_address == "fd00:1234:5678::abcd"
 
     def test_admin_api_heartbeat_does_not_change_ip_address(
-        self, client, auth_client
+        self, app, auth_client
     ) -> None:
         """An admin user's API heartbeat is not the display's own address."""
         display_name = "ip-kiosk-04"
-        client.get(
+        # A separate, unauthenticated client plays the kiosk; auth_client is
+        # logged in, and logged-in requests do not count as check-ins.
+        app.test_client().get(
             f"/display/{display_name}",
             environ_base={"REMOTE_ADDR": "192.168.10.30"},
         )
@@ -173,6 +175,96 @@ class TestDisplayIpAddress:
             db.session.commit()
             assert display.to_dict()["ip_address"] is None
             assert display.to_status_dict()["ip_address"] is None
+
+
+class TestLoggedInPreviewIsNotCheckIn:
+    """A logged-in user viewing a display page does not count as a check-in."""
+
+    KIOSK_IP = "192.168.10.70"
+    ADMIN_IP = "192.168.99.70"
+
+    def _kiosk_checked_in(self, app: Flask, display_name: str) -> Display:
+        """Check in once from the kiosk and return the stored display."""
+        app.test_client().get(
+            f"/display/{display_name}",
+            environ_base={"REMOTE_ADDR": self.KIOSK_IP},
+        )
+        display = Display.query.filter_by(name=display_name).first()
+        assert display is not None
+        # Make the display look long dead so a preview flipping it online
+        # would be visible.
+        display.last_seen_at = datetime.now(timezone.utc) - timedelta(days=1)
+        db.session.commit()
+        return display
+
+    @pytest.mark.parametrize(
+        "method,suffix",
+        [("get", ""), ("get", "/info"), ("post", "/heartbeat")],
+    )
+    def test_logged_in_request_leaves_display_unchanged(
+        self, app, auth_client, method: str, suffix: str
+    ) -> None:
+        """Logged-in page loads and heartbeats change neither IP nor last seen."""
+        display_name = f"preview-kiosk{suffix.replace('/', '-')}"
+        display = self._kiosk_checked_in(app, display_name)
+        before_seen = display.last_seen_at
+        assert not display.is_online
+
+        kwargs = {"json": {"width": 640, "height": 480}} if method == "post" else {}
+        response = getattr(auth_client, method)(
+            f"/display/{display_name}{suffix}",
+            environ_base={"REMOTE_ADDR": self.ADMIN_IP},
+            **kwargs,
+        )
+        assert response.status_code == 200
+
+        db.session.refresh(display)
+        assert display.ip_address == self.KIOSK_IP
+        assert display.last_seen_at == before_seen
+        assert not display.is_online
+
+    def test_logged_in_heartbeat_does_not_broadcast(
+        self, app, auth_client, monkeypatch
+    ) -> None:
+        """A logged-in heartbeat does not send an online status SSE event."""
+        import kiosk_show_replacement.display.views as views
+
+        calls: list[str] = []
+        monkeypatch.setattr(
+            views,
+            "broadcast_display_update",
+            lambda display, event_type, data=None: calls.append(event_type) or 0,
+        )
+        display_name = "preview-kiosk-sse"
+        self._kiosk_checked_in(app, display_name)
+        response = auth_client.post(f"/display/{display_name}/heartbeat", json={})
+        assert response.status_code == 200
+        assert calls == []
+
+    @pytest.mark.parametrize(
+        "method,suffix",
+        [("get", ""), ("get", "/info"), ("post", "/heartbeat")],
+    )
+    def test_unauthenticated_request_updates_display(
+        self, app, method: str, suffix: str
+    ) -> None:
+        """Kiosk (unauthenticated) requests still update IP and last seen."""
+        display_name = f"kiosk-checkin{suffix.replace('/', '-')}"
+        display = self._kiosk_checked_in(app, display_name)
+        before_seen = display.last_seen_at
+
+        kwargs = {"json": {}} if method == "post" else {}
+        response = getattr(app.test_client(), method)(
+            f"/display/{display_name}{suffix}",
+            environ_base={"REMOTE_ADDR": "192.168.10.71"},
+            **kwargs,
+        )
+        assert response.status_code == 200
+
+        db.session.refresh(display)
+        assert display.ip_address == "192.168.10.71"
+        assert display.last_seen_at > before_seen
+        assert display.is_online
 
 
 class TestTrustedProxyCount:

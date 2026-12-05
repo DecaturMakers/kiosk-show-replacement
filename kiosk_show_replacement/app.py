@@ -70,10 +70,9 @@ def apply_proxy_fix(app: Flask) -> None:
         )
     app.config["TRUSTED_PROXY_COUNT"] = count
     if count > 0:
-        # Flask's documented middleware pattern replaces app.wsgi_app; setattr
-        # is used because mypy treats direct assignment to a method as an error.
-        proxied = ProxyFix(app.wsgi_app, x_for=count, x_proto=count, x_host=count)
-        setattr(app, "wsgi_app", proxied)
+        app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+            app.wsgi_app, x_for=count, x_proto=count, x_host=count
+        )
         app.logger.info(f"Trusting X-Forwarded-* headers from {count} proxies")
 
 

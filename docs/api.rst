@@ -305,6 +305,7 @@ Display Interface Routes
   - ``display_name`` (path): Display identifier
 **Returns**: HTML slideshow interface or configuration page
 **Side Effects**: Auto-creates display if not exists, updates heartbeat
+(last-seen time and IP address) unless the request is from a logged-in user
 
 ``GET /display/<string:display_name>/info``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -316,7 +317,8 @@ Display Interface Routes
 
 ``POST /display/<string:display_name>/heartbeat``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-**Purpose**: Update display heartbeat and resolution  
+**Purpose**: Update display heartbeat and resolution (ignored, returning
+``{"status": "success", "preview": true}``, for logged-in users)  
 **Authentication**: None  
 **Parameters**: 
   - ``display_name`` (path): Display identifier

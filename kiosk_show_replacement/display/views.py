@@ -23,6 +23,7 @@ from flask import (
 )
 from werkzeug.wrappers import Response
 
+from ..auth.decorators import is_authenticated
 from ..models import Display, Slideshow, SlideshowItem, db
 
 # Import SSE broadcasting functions
@@ -154,6 +155,13 @@ def update_heartbeat(display_name: str) -> Union[Response, Tuple[Response, int]]
 
         # Get or create display
         display = get_or_create_display(display_name)
+
+        # A logged-in user previewing the display page (e.g. the admin UI's
+        # "View Display" link) is not the kiosk checking in; leave the
+        # display's state untouched so the preview neither overwrites its IP
+        # nor makes an offline display look online.
+        if is_authenticated():
+            return jsonify({"status": "success", "preview": True})
 
         # Check if display was previously offline
         was_online = display.is_online
@@ -491,7 +499,14 @@ def get_or_create_display(display_name: str) -> Display:
 
 
 def update_display_heartbeat(display: Display) -> None:
-    """Update display last_seen_at timestamp and client IP address."""
+    """
+    Update display last_seen_at timestamp and client IP address.
+
+    Skipped when the request comes from a logged-in user session, since that
+    is an admin previewing the display rather than the kiosk checking in.
+    """
+    if is_authenticated():
+        return
     display.last_seen_at = datetime.now(timezone.utc)
     display.ip_address = request.remote_addr
     db.session.commit()
