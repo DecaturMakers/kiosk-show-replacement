@@ -158,8 +158,9 @@ def update_heartbeat(display_name: str) -> Union[Response, Tuple[Response, int]]
         # Check if display was previously offline
         was_online = display.is_online
 
-        # Update heartbeat timestamp
+        # Update heartbeat timestamp and the IP address the display checked in from
         display.last_seen_at = datetime.now(timezone.utc)
+        display.ip_address = request.remote_addr
 
         # Update resolution if provided (handle both direct fields and resolution object)  # noqa: E501
         width = data.get("width")
@@ -490,8 +491,9 @@ def get_or_create_display(display_name: str) -> Display:
 
 
 def update_display_heartbeat(display: Display) -> None:
-    """Update display last_seen_at timestamp."""
+    """Update display last_seen_at timestamp and client IP address."""
     display.last_seen_at = datetime.now(timezone.utc)
+    display.ip_address = request.remote_addr
     db.session.commit()
 
 

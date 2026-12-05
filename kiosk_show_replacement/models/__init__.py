@@ -175,6 +175,8 @@ class Display(db.Model):
 
     # Connection tracking
     last_seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    # Client IP of the display's most recent check-in (45 chars fits IPv6)
+    ip_address: Mapped[Optional[str]] = mapped_column(String(45))
     heartbeat_interval: Mapped[int] = mapped_column(Integer, default=60)  # seconds
 
     # Ownership and audit fields (nullable for auto-registered displays)
@@ -352,6 +354,7 @@ class Display(db.Model):
             "last_seen_at": (
                 self.last_seen_at.isoformat() if self.last_seen_at else None
             ),
+            "ip_address": self.ip_address,
             "current_slideshow": current_slideshow,
             "connection_quality": self.connection_quality,
             "heartbeat_interval": self.heartbeat_interval,
@@ -390,6 +393,7 @@ class Display(db.Model):
             "last_seen_at": (
                 self.last_seen_at.isoformat() if self.last_seen_at else None
             ),
+            "ip_address": self.ip_address,
             "heartbeat_interval": self.heartbeat_interval,
             "owner_id": self.owner_id,
             "current_slideshow_id": self.current_slideshow_id,

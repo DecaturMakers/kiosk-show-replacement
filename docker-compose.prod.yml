@@ -36,6 +36,8 @@ services:
       - TZ=${TZ:-America/New_York}
       # Gunicorn configuration
       - GUNICORN_WORKERS=${GUNICORN_WORKERS:-2}
+      # Reverse proxies to trust for X-Forwarded-* headers (0 = none)
+      - TRUSTED_PROXY_COUNT=${TRUSTED_PROXY_COUNT:-0}
     volumes:
       # Persist uploads across container restarts (bind mount for easy inspection)
       - ./.docker-data/prod/uploads:/app/instance/uploads

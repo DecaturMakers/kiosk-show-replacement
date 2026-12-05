@@ -8,6 +8,7 @@ interface DisplayStatus {
   location?: string;
   is_online: boolean;
   last_seen_at?: string;
+  ip_address?: string | null;
   current_slideshow?: {
     id: number;
     name: string;
@@ -296,6 +297,7 @@ export const EnhancedDisplayStatus: React.FC<EnhancedDisplayStatusProps> = ({
                   <h6>Connection Details</h6>
                   <ul className="list-unstyled">
                     <li><strong>Last Seen:</strong> {formatTimestamp(selectedDisplay.last_seen_at)}</li>
+                    <li><strong>IP Address:</strong> {selectedDisplay.ip_address || 'Unknown'}</li>
                     <li><strong>Heartbeat Interval:</strong> {selectedDisplay.heartbeat_interval}s</li>
                     <li><strong>Missed Heartbeats:</strong> {selectedDisplay.missed_heartbeats}</li>
                     <li><strong>SSE Connected:</strong> {selectedDisplay.sse_connected ? 'Yes' : 'No'}</li>

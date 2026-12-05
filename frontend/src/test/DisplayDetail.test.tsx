@@ -38,6 +38,7 @@ const mockDisplay = {
   current_slideshow_id: 456,
   is_online: true,
   last_seen_at: new Date().toISOString(),
+  ip_address: '192.168.1.50',
   heartbeat_interval: 30,
   rotation: 0,
   is_default: false,
@@ -114,6 +115,30 @@ describe('DisplayDetail', () => {
     // Check status
     expect(screen.getByText('Online')).toBeInTheDocument();
     expect(screen.getByText('Just now')).toBeInTheDocument();
+    expect(screen.getByTestId('display-ip-address')).toHaveTextContent('192.168.1.50');
+  });
+
+  it('shows Unknown when the display IP address is not recorded', async () => {
+    vi.mocked(apiClient.getDisplay).mockResolvedValue({
+      success: true,
+      data: { ...mockDisplay, ip_address: null },
+    });
+    vi.mocked(apiClient.getSlideshows).mockResolvedValue({
+      success: true,
+      data: mockSlideshows,
+    });
+    vi.mocked(apiClient.getDisplayAssignmentHistory).mockResolvedValue({
+      success: true,
+      data: [],
+    });
+
+    renderWithRouter(<DisplayDetail />);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('display-ip-address')).toHaveTextContent('Unknown');
   });
 
   it('displays loading state initially', () => {

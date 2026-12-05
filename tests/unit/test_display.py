@@ -8,6 +8,11 @@ resolution detection, heartbeat monitoring, and slideshow rendering.
 import json
 from datetime import datetime, timedelta, timezone
 
+import pytest
+from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from kiosk_show_replacement.app import apply_proxy_fix
 from kiosk_show_replacement.models import Display, Slideshow, SlideshowItem, db
 
 
@@ -76,6 +81,152 @@ class TestDisplayRegistration:
         db.session.refresh(display)
         assert display.last_seen_at > original_last_seen
 
+
+
+class TestDisplayIpAddress:
+    """Test recording of the display's client IP address on check-in."""
+
+    def test_page_load_records_ip_address(self, client) -> None:
+        """Loading the display page records the requesting IP address."""
+        display_name = "ip-kiosk-01"
+        response = client.get(
+            f"/display/{display_name}",
+            environ_base={"REMOTE_ADDR": "192.168.10.21"},
+        )
+        assert response.status_code == 200
+
+        display = Display.query.filter_by(name=display_name).first()
+        assert display is not None
+        assert display.ip_address == "192.168.10.21"
+
+    def test_info_page_records_ip_address(self, client) -> None:
+        """Loading the display info page records the requesting IP address."""
+        display_name = "ip-kiosk-02"
+        response = client.get(
+            f"/display/{display_name}/info",
+            environ_base={"REMOTE_ADDR": "10.0.0.5"},
+        )
+        assert response.status_code == 200
+
+        display = Display.query.filter_by(name=display_name).first()
+        assert display is not None
+        assert display.ip_address == "10.0.0.5"
+
+    def test_heartbeat_updates_ip_address(self, client) -> None:
+        """A heartbeat from a new address replaces the stored IP address."""
+        display_name = "ip-kiosk-03"
+        client.get(
+            f"/display/{display_name}",
+            environ_base={"REMOTE_ADDR": "192.168.10.21"},
+        )
+
+        response = client.post(
+            f"/display/{display_name}/heartbeat",
+            data=json.dumps({"width": 1920, "height": 1080}),
+            content_type="application/json",
+            environ_base={"REMOTE_ADDR": "fd00:1234:5678::abcd"},
+        )
+        assert response.status_code == 200
+
+        display = Display.query.filter_by(name=display_name).first()
+        db.session.refresh(display)
+        assert display.ip_address == "fd00:1234:5678::abcd"
+
+    def test_admin_api_heartbeat_does_not_change_ip_address(
+        self, client, auth_client
+    ) -> None:
+        """An admin user's API heartbeat is not the display's own address."""
+        display_name = "ip-kiosk-04"
+        client.get(
+            f"/display/{display_name}",
+            environ_base={"REMOTE_ADDR": "192.168.10.30"},
+        )
+        display = Display.query.filter_by(name=display_name).first()
+        assert display is not None
+
+        response = auth_client.post(
+            f"/api/v1/displays/{display.id}/heartbeat",
+            json={},
+            environ_base={"REMOTE_ADDR": "192.168.99.99"},
+        )
+        assert response.status_code == 200
+
+        db.session.refresh(display)
+        assert display.ip_address == "192.168.10.30"
+
+    def test_ip_address_serialized(self, client) -> None:
+        """The IP address is included in to_dict and to_status_dict."""
+        display_name = "ip-kiosk-05"
+        client.get(
+            f"/display/{display_name}",
+            environ_base={"REMOTE_ADDR": "192.168.10.40"},
+        )
+        display = Display.query.filter_by(name=display_name).first()
+        assert display is not None
+        assert display.to_dict()["ip_address"] == "192.168.10.40"
+        assert display.to_status_dict()["ip_address"] == "192.168.10.40"
+
+    def test_ip_address_serialized_as_none_when_unknown(self, app) -> None:
+        """A display that has never checked in serializes ip_address as None."""
+        with app.app_context():
+            display = Display(name="ip-kiosk-06")
+            db.session.add(display)
+            db.session.commit()
+            assert display.to_dict()["ip_address"] is None
+            assert display.to_status_dict()["ip_address"] is None
+
+class TestTrustedProxyCount:
+    """Test TRUSTED_PROXY_COUNT handling of X-Forwarded-For."""
+
+    def test_forwarded_for_ignored_by_default(self, app, client) -> None:
+        """With the default of 0, X-Forwarded-For is ignored."""
+        assert app.config["TRUSTED_PROXY_COUNT"] == 0
+        display_name = "xff-kiosk-01"
+        client.get(
+            f"/display/{display_name}",
+            headers={"X-Forwarded-For": "203.0.113.9"},
+            environ_base={"REMOTE_ADDR": "192.168.10.50"},
+        )
+        display = Display.query.filter_by(name=display_name).first()
+        assert display is not None
+        assert display.ip_address == "192.168.10.50"
+
+    def test_forwarded_for_used_with_one_proxy(self, app) -> None:
+        """With 1 trusted proxy, the right-most X-Forwarded-For entry is used."""
+        original_wsgi_app = app.wsgi_app
+        original_count = app.config["TRUSTED_PROXY_COUNT"]
+        try:
+            app.config["TRUSTED_PROXY_COUNT"] = "1"
+            apply_proxy_fix(app)
+            assert isinstance(app.wsgi_app, ProxyFix)
+            display_name = "xff-kiosk-02"
+            app.test_client().get(
+                f"/display/{display_name}",
+                headers={"X-Forwarded-For": "203.0.113.9, 192.168.10.60"},
+                environ_base={"REMOTE_ADDR": "172.17.0.1"},
+            )
+            display = Display.query.filter_by(name=display_name).first()
+            assert display is not None
+            assert display.ip_address == "192.168.10.60"
+        finally:
+            app.wsgi_app = original_wsgi_app
+            app.config["TRUSTED_PROXY_COUNT"] = original_count
+
+    @pytest.mark.parametrize("bad_value", ["abc", "-1", "1.5", ""])
+    def test_invalid_value_fails(self, bad_value: str) -> None:
+        """A non-integer or negative value fails clearly."""
+        bare_app = Flask(__name__)
+        bare_app.config["TRUSTED_PROXY_COUNT"] = bad_value
+        with pytest.raises(ValueError, match="TRUSTED_PROXY_COUNT"):
+            apply_proxy_fix(bare_app)
+
+    def test_zero_leaves_wsgi_app_unwrapped(self) -> None:
+        """A value of 0 does not install ProxyFix."""
+        bare_app = Flask(__name__)
+        bare_app.config["TRUSTED_PROXY_COUNT"] = "0"
+        apply_proxy_fix(bare_app)
+        assert not isinstance(bare_app.wsgi_app, ProxyFix)
+        assert bare_app.config["TRUSTED_PROXY_COUNT"] == 0
 
 class TestSlideshowAssignment:
     """Test slideshow assignment logic."""

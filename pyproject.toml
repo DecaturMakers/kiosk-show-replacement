@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "kiosk-show-replacement"
-version = "0.5.0"
+version = "0.6.0"
 description = "A self-hosted replacement for kiosk.show"
 authors = ["Jason Antman / Decatur Makers <jason@jasonantman.com>"]
 license = "MIT"
